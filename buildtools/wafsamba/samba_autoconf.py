@@ -1,6 +1,7 @@
 # a waf tool to add autoconf-like macros to the configure section
 
 import os, sys
+import traceback
 from waflib import Build, Options, Logs, Context
 from waflib.Configure import conf
 from waflib.TaskGen import feature
@@ -464,7 +465,30 @@ def CHECK_CODE(conf, code, define,
                      quote=quote,
                      test_args=test_args,
                      define_ret=define_ret)
-    except Exception:
+    except Exception as e:
+        # Enhanced debug output to help diagnose failures in conf.check()
+        Logs.error("CHECK_CODE failed for define '%s'" % define)
+        Logs.error("Fragment used in test:\n%s" % fragment)
+        Logs.error("CFLAGS: %s" % ' '.join(cflags))
+        Logs.error("LDFLAGS: %s" % ' '.join(ldflags))
+        Logs.error("INCLUDES: %s" % ' '.join(includes))
+        Logs.error("Traceback (most recent call last):\n%s" % traceback.format_exc())
+
+        # Output stdout/stderr captured by waf (if provided on the exception)
+        if hasattr(e, 'stdout') and e.stdout:
+            Logs.error("conf.check() stdout:\n%s" % e.stdout)
+        if hasattr(e, 'stderr') and e.stderr:
+            Logs.error("conf.check() stderr:\n%s" % e.stderr)
+
+        # If a configure log file exists via the waf logger, mention it for convenience
+        try:
+            if getattr(conf, 'logger', None) and conf.logger.handlers:
+                logfile = conf.logger.handlers[0].baseFilename
+                Logs.error("Full detailed log can be found at: %s" % logfile)
+        except Exception:
+            pass
+
+        # Keep original behaviour after logging debug details
         if always:
             conf.DEFINE(define, 0)
         else:
